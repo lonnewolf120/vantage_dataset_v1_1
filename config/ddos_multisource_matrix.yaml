@@ -1,0 +1,30 @@
+# Verified multi-source DDoS campaign. Built 2026-08-15 to resolve a supervisor-flagged
+# defect: the original ddos class (S20/S21/S29 in scenario_matrix.yaml) configured
+# .64/.65 as additional sources but never actually recorded them running (a manifest
+# bug -- see 04_run_campaigns.py's 2026-08-15 fix note) and, independently, a live
+# capture-visibility test confirmed single-host capture on .66 cannot see .64/.65
+# traffic to a third host at all. Both are fixed for this campaign: the manifest fix
+# means each attacker host gets its own manifest entry, and run_ddos_multisource.sh
+# runs one filtered capture per attacker host so every source is independently
+# verifiable in PCAP + manifest + extracted flow records.
+#
+# Target: 192.0.2.150 (second-phase vuln-web host, not a primary victim, not the
+# SIEM -- matches the safe-default pool used for the second-phase campaigns).
+num_rounds: 1
+inter_round_gap_sec: 30
+
+scenarios:
+  - id: DM01
+    label: DDoS-SYN-MultiSource
+    taxonomy: ddos
+    attacker: 203.0.113.66
+    attackers: [203.0.113.66, 203.0.113.64, 203.0.113.65]
+    targets: [192.0.2.150]
+    tool: hping3
+    # NOTE: deliberately NOT using --rand-source (unlike S21 in scenario_matrix.yaml)
+    # -- spoofed source IPs would make it impossible to verify each attacker host's
+    # real IP in the extracted flow records, defeating the point of this campaign.
+    args: "-S -p 8081 --flood"
+    duration_sec: 20
+    sudo: true
+    repeat: false

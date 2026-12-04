@@ -1,0 +1,19 @@
+# Matched benign control for ai_attack -- built 2026-08-15 per supervisor review.
+# Mirrors ai_attack_extended_matrix.yaml EXACTLY (same target, same rounds, same
+# 2400s inter-round gap -- 60 rounds x 40min ~= 40 hours) so the resulting traffic is
+# matched on host/port/rate/timing/session-structure with the existing PromptInjection
+# campaign, differing only in payload content (ordinary banking questions instead of
+# injection attempts). See benign_chat_control.sh for the full rationale.
+num_rounds: 60
+inter_round_gap_sec: 2400
+
+scenarios:
+  - id: BC01
+    label: BenignChatControl
+    taxonomy: benign
+    attacker: 203.0.113.66
+    targets: [192.0.2.143]
+    tool: custom
+    duration_sec: 30
+    script: scripts/attacks/benign_chat_control.sh
+    repeat: true

@@ -1,0 +1,708 @@
+# ═══════════════════════════════════════════════════════════════
+#  VANTAGE-NIDS — Multi-Framework Labeling Layer
+#  Additive artifact. Does NOT modify scenario_matrix.yaml,
+#  label_taxonomy.yaml, flow_index code, or outcome.py.
+#
+#  Frameworks centered in the per-scenario map:
+#    - kill_chain_phases : Lockheed Martin Cyber Kill Chain (7 phases)
+#    - mitre_tactics / mitre_techniques : MITRE ATT&CK Enterprise v15/v16
+#    - owasp_2021        : OWASP Top 10 (2021) category, web/app scenarios only
+#    - cwe               : CWE weakness id(s)
+#    - capec             : CAPEC attack-pattern id(s), where a clear pattern exists
+#    - protocol_layer    : OSI/protocol layer, grounded in the actual attack
+#                           script/tool args (not the filed label)
+#
+#  Enrichment frameworks referenced but NOT separately re-tabulated
+#  per scenario (noted here once; see framework_mapping.md for detail):
+#    - Unified Kill Chain (Pols, 2017): the 18-phase UKC subsumes the 7-phase
+#      LM Kill Chain and separates "In" / "Through" / "Out" attack phases.
+#      Where a scenario's LM phase is ambiguous (e.g. bruteforce spanning
+#      "Delivery"→"Exploitation"), the UKC's finer phases
+#      (Delivery → Social Engineering / Exploitation → Persistence) are the
+#      disambiguating reference; we still report the LM 7-phase label as the
+#      headline since it is the one the dataset paper's audience expects.
+#    - Diamond Model of Intrusion Analysis (Caltagirone et al., 2013): used
+#      implicitly via the dataset's own adversary/infrastructure/victim/
+#      capability fields already present in scenario_matrix.yaml
+#      (attackers, targets, tool, script) — this file does not duplicate
+#      those, it only adds the technique-level framework IDs on top.
+#    - NIST SP 800-115 (Technical Guide to Information Security Testing and
+#      Assessment): its four-phase test methodology (Planning → Discovery →
+#      Attack → Reporting) is the generic justification for why
+#      reconnaissance/discovery scenarios (S01/S02/S22/S23/S08/S17) are
+#      scheduled and captured as a distinct phase rather than folded into
+#      "web_attack" — it does not contribute scenario-specific IDs.
+#
+#  verify: any mapping below flagged `(verify)` is the best-supported
+#  mapping found, not a confirmed catalog lookup against the live
+#  MITRE/CWE/CAPEC databases at authoring time. Do not cite a `(verify)`
+#  id without an independent check.
+# ═══════════════════════════════════════════════════════════════
+
+schema_version: "1.0.0"
+source_files:
+  scenario_matrix: pipeline_code/config/scenario_matrix.yaml
+  label_taxonomy: pipeline_code/config/label_taxonomy.yaml
+  settled_decisions: advisor/SETTLED_DECISIONS.md
+
+scenarios:
+
+  # ─── RECONNAISSANCE ──────────────────────────────────────────
+  S01:
+    label: Recon-Scan
+    taxonomy: reconnaissance
+    kill_chain_phases: [Reconnaissance]
+    mitre_tactics: [{id: TA0043, name: Reconnaissance}]
+    mitre_techniques:
+      - {id: T1595.002, name: "Active Scanning: Vulnerability Scanning"}
+    owasp_2021: "N/A (host/service recon, not an application-layer category)"
+    cwe: []
+    capec: ["CAPEC-312 (Active OS Fingerprinting)"]
+    protocol_layer: "L3/L4 TCP SYN+service probes (nmap -sV, TCP connect/SYN)"
+    rationale: >
+      nmap -sV service-version scan against a known port set. ATT&CK's T1595.002
+      description names `nmap -sV` as its own worked example, so this is a
+      direct match, not an analogy.
+
+  S02:
+    label: Recon-Scan
+    taxonomy: reconnaissance
+    kill_chain_phases: [Reconnaissance]
+    mitre_tactics: [{id: TA0043, name: Reconnaissance}]
+    mitre_techniques:
+      - {id: T1595.002, name: "Active Scanning: Vulnerability Scanning"}
+    owasp_2021: "N/A (network/host recon)"
+    cwe: []
+    capec: ["CAPEC-312 (Active OS Fingerprinting) (verify)"]
+    protocol_layer: "L3/L4 TCP SYN sweep across ports 1-9999 (masscan --rate 2000)"
+    rationale: >
+      masscan full-port sweep on one host. Same technique family as S01
+      (active scanning); treated as T1595.002 rather than T1595.001 because
+      it targets one host's port range, not an IP-block sweep.
+
+  S22:
+    label: Recon-DirBust
+    taxonomy: reconnaissance
+    kill_chain_phases: [Reconnaissance]
+    mitre_tactics: [{id: TA0043, name: Reconnaissance}]
+    mitre_techniques:
+      - {id: T1595.003, name: "Active Scanning: Wordlist Scanning"}
+    owasp_2021: "A05:2021 Security Misconfiguration (verify — dirbusting surfaces exposed paths, which is the underlying weakness being probed, not the technique itself)"
+    cwe: ["CWE-200 (Exposure of Sensitive Information to an Unauthorized Actor)"]
+    capec: ["CAPEC-127 (Directory Indexing)"]
+    protocol_layer: "L7 HTTP GET sweep (gobuster dir, common.txt wordlist)"
+    rationale: >
+      gobuster directory brute-forcing against a wordlist is ATT&CK's own
+      cited example for T1595.003 (Wordlist Scanning).
+
+  S23:
+    label: Recon-ServiceEnum
+    taxonomy: reconnaissance
+    kill_chain_phases: [Reconnaissance]
+    mitre_tactics: [{id: TA0043, name: Reconnaissance}]
+    mitre_techniques:
+      - {id: T1595.002, name: "Active Scanning: Vulnerability Scanning"}
+    owasp_2021: "N/A (host/service recon)"
+    cwe: []
+    capec: ["CAPEC-312 (Active OS Fingerprinting)", "CAPEC-169 (Footprinting) (verify)"]
+    protocol_layer: "L3/L4 TCP service probes + L7 banner/http-title NSE scripts"
+    rationale: >
+      nmap -sV -sC with banner/http-title scripts — version+banner grabbing,
+      same T1595.002 bucket as S01/S02, with an added L7 banner-read
+      component from the NSE scripts.
+
+  # ─── BRUTEFORCE ──────────────────────────────────────────────
+  S03:
+    label: BruteForce-SSH
+    taxonomy: bruteforce
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1110.001, name: "Brute Force: Password Guessing"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+    cwe: ["CWE-307 (Improper Restriction of Excessive Authentication Attempts)"]
+    capec: ["CAPEC-49 (Password Brute Forcing)", "CAPEC-112 (Brute Force)"]
+    protocol_layer: "L7 SSH (over L4 TCP/22)"
+    rationale: >
+      hydra against a single fixed username (`labadmin`) with a password
+      wordlist = Password Guessing, not Credential Stuffing (no known-valid
+      pairs) or Password Spraying (not many accounts).
+
+  S04:
+    label: BruteForce-Web
+    taxonomy: bruteforce
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1110.001, name: "Brute Force: Password Guessing"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+    cwe: ["CWE-307"]
+    capec: ["CAPEC-49", "CAPEC-112"]
+    protocol_layer: "L7 HTTP POST form (DVWA /dvwa/login.php)"
+    rationale: Same reasoning as S03, single admin account, HTTP form instead of SSH.
+
+  S24:
+    label: BruteForce-HTTP
+    taxonomy: bruteforce
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1110.001, name: "Brute Force: Password Guessing"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+    cwe: ["CWE-307"]
+    capec: ["CAPEC-49", "CAPEC-112"]
+    protocol_layer: "L7 HTTP POST form (bWAPP /bWAPP/login.php)"
+    rationale: >
+      Same family as S03/S04 against a different app (bWAPP, single `bee`
+      account). label_taxonomy.yaml had no entry for `BruteForce-HTTP` at all
+      — corrected here (see reconciliation note).
+
+  S25:
+    label: BruteForce-HTTP
+    taxonomy: bruteforce
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1110.001, name: "Brute Force: Password Guessing"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+    cwe: ["CWE-307"]
+    capec: ["CAPEC-49", "CAPEC-112"]
+    protocol_layer: "L7 HTTP GET form (DVWA /dvwa/login.php, http-get hydra module)"
+    rationale: Same family, HTTP GET-form variant of S04 against DVWA. Same taxonomy caveat as S24.
+
+  # ─── DoS (single-source) ─────────────────────────────────────
+  S26:
+    label: DoS-Slowloris
+    taxonomy: dos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1499.002, name: "Endpoint Denial of Service: Service Exhaustion Flood"}
+    owasp_2021: "N/A (availability attack, outside OWASP Top 10 2021 scope; closest analog is API4:2023 Unrestricted Resource Consumption in the OWASP API Security Top 10) (verify)"
+    cwe: ["CWE-400 (Uncontrolled Resource Consumption)"]
+    capec: ["CAPEC-125 (Flooding)", "CAPEC-227 (Sustained Client Engagement) (verify)"]
+    protocol_layer: "L7 HTTP, slow partial-header connections held open (slowhttptest)"
+    rationale: >
+      ATT&CK's T1499.002 description explicitly names Slowloris as the
+      worked example (connection/thread-pool exhaustion at the application
+      layer, not the OS network stack).
+
+  S27:
+    label: DoS-UDP
+    taxonomy: dos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1498.001, name: "Network Denial of Service: Direct Network Flood"}
+    owasp_2021: "N/A (availability attack)"
+    cwe: ["CWE-400"]
+    capec: ["CAPEC-125 (Flooding)"]
+    protocol_layer: "L3/L4 UDP flood (hping3 --udp --flood -p 53)"
+    rationale: >
+      Single-source raw UDP flood — ATT&CK's T1498.001 examples list UDP
+      flood explicitly.
+
+  S28:
+    label: DoS-HTTP-Flood
+    taxonomy: dos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1499.003, name: "Endpoint Denial of Service: Application Exhaustion Flood"}
+    owasp_2021: "N/A (availability attack)"
+    cwe: ["CWE-400"]
+    capec: ["CAPEC-125 (Flooding)"]
+    protocol_layer: "L7 HTTP GET flood, 8 parallel loops across real paths (/dvwa/login.php etc.)"
+    rationale: >
+      Custom script confirmed (read directly) to issue real parallel HTTP
+      GET requests, not raw packets — matches T1499.003's HTTP-flood
+      example precisely, unlike S20 below.
+
+  # ─── DDoS (multi-source) ─────────────────────────────────────
+  S20:
+    label: DDoS-HTTP
+    taxonomy: ddos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1499.001, name: "Endpoint Denial of Service: OS Exhaustion Flood"}
+      - {id: T1498.001, name: "Network Denial of Service: Direct Network Flood"}
+    owasp_2021: "N/A (availability attack)"
+    cwe: ["CWE-400"]
+    capec: ["CAPEC-125 (Flooding)"]
+    protocol_layer: "L3/L4 TCP SYN flood to port 8082 (hping3 -S --flood -p 8082)"
+    rationale: >
+      SECOND LABEL/TECHNIQUE MISMATCH (same D6 pattern as S08, flagged here
+      but not corrected in scenario_matrix.yaml per the additive-only
+      constraint): the args are `-S --flood -p 8082` — a raw SYN flood, no
+      HTTP request is ever sent. The filed label "DDoS-HTTP" implies an
+      application-layer flood, but the actual technique on the wire is
+      identical to S21 (DDoS-SYN), just distributed across 3 sources and a
+      different target port. Mapped as T1499.001/T1498.001 (OS/network
+      exhaustion), NOT T1499.003 (Application Exhaustion Flood) — see
+      reconciliation note.
+
+  S21:
+    label: DDoS-SYN
+    taxonomy: ddos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1499.001, name: "Endpoint Denial of Service: OS Exhaustion Flood"}
+      - {id: T1498.001, name: "Network Denial of Service: Direct Network Flood"}
+    owasp_2021: "N/A"
+    cwe: ["CWE-400"]
+    capec: ["CAPEC-125 (Flooding)"]
+    protocol_layer: "L3/L4 TCP SYN flood with --rand-source, 3 distributed sources"
+    rationale: >
+      Same SYN-flood technique as S20, correctly labeled this time.
+      --rand-source spoofing plus 3 real distributed attacker hosts
+      justifies also citing T1498.001 (network-level, multi-source) on top
+      of the endpoint-level T1499.001.
+
+  S29:
+    label: DDoS-ICMP
+    taxonomy: ddos
+    kill_chain_phases: [Actions on Objectives]
+    mitre_tactics: [{id: TA0040, name: Impact}]
+    mitre_techniques:
+      - {id: T1498.001, name: "Network Denial of Service: Direct Network Flood"}
+    owasp_2021: "N/A"
+    cwe: ["CWE-400"]
+    capec: ["CAPEC-125 (Flooding)"]
+    protocol_layer: "L3 ICMP echo flood, 3 distributed sources (hping3 --icmp --flood)"
+    rationale: ICMP flood is named explicitly in ATT&CK's T1498.001 examples.
+
+  # ─── WEB ATTACK ──────────────────────────────────────────────
+  S05:
+    label: SQLi-Auth
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-89 (SQL Injection)"]
+    capec: ["CAPEC-66 (SQL Injection)"]
+    protocol_layer: "L7 HTTP POST JSON (sqlmap against /login)"
+    rationale: sqlmap against an authentication endpoint; canonical SQLi via a public-facing app.
+
+  S06:
+    label: SQLi-DVWA
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-89"]
+    capec: ["CAPEC-66"]
+    protocol_layer: "L7 HTTP GET with injectable `id` parameter (sqlmap, PHPSESSID cookie)"
+    rationale: Same as S05 against DVWA's classic GET-based SQLi lab.
+
+  S07:
+    label: SQLi-GraphQL
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-89", "CWE-200 (over-fetch of nested sender data) (verify, secondary)"]
+    capec: ["CAPEC-66"]
+    protocol_layer: "L7 HTTP POST JSON (GraphQL endpoint, /graphql)"
+    rationale: >
+      Script confirmed (read directly): authenticates then sends both a
+      legitimate GraphQL over-fetch query and SQLi payloads via GraphQL
+      arguments against the vuln-bank API. Primary technique is still
+      injection (T1190/CWE-89); the over-fetch is a secondary data-exposure
+      angle, not the dataset's labeled vector.
+
+  S08:
+    label: XSS-Reflected
+    taxonomy: web_attack  # FILED label — corrected below per D6
+    kill_chain_phases: [Reconnaissance]
+    mitre_tactics: [{id: TA0043, name: Reconnaissance}]
+    mitre_techniques:
+      - {id: T1595.002, name: "Active Scanning: Vulnerability Scanning"}
+    owasp_2021: "N/A (not a web_attack scenario; nikto's findings would flag A05:2021 Security Misconfiguration on the target, but the traffic itself is a scan)"
+    cwe: []
+    capec: ["CAPEC-310 (Scanning for Vulnerable Software)"]
+    protocol_layer: "L7 HTTP GET sweep of known vuln-scanner probe paths (nikto)"
+    rationale: >
+      **D6 CORRECTION.** Filed as `web_attack`/`XSS-Reflected`, but S08 runs
+      `nikto -h http://TARGET:8082` — nikto is an active vulnerability
+      scanner; it sends no XSS payload and triggers no script execution.
+      True class: reconnaissance, ATT&CK T1595.002 (same bucket as the
+      nmap scans), CAPEC-310 (vuln-scanner signature). This file maps the
+      corrected technique; the taxonomy field itself is left untouched in
+      scenario_matrix.yaml per the additive-only constraint — see
+      reconciliation note for how a consumer should treat this at join time.
+
+  S09:
+    label: XSS-Stored
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}, {id: TA0002, name: Execution}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1059.007, name: "Command and Scripting Interpreter: JavaScript"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-79 (Cross-site Scripting)"]
+    capec: ["CAPEC-592 (Stored XSS)"]
+    protocol_layer: "L7 HTTP POST (stored payload) — script reads confirmed exfil-style payloads (`fetch(...document.cookie)`) targeting DVWA/bWAPP"
+    rationale: >
+      Script confirmed: authenticates, stores `<script>` payloads
+      (including a cookie-exfiltration variant) into DVWA/bWAPP stored-XSS
+      sinks. T1190 covers delivery through the public app; T1059.007
+      covers the payload's own execution model once stored/rendered.
+
+  S10:
+    label: CmdInjection
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}, {id: TA0002, name: Execution}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1059.004, name: "Command and Scripting Interpreter: Unix Shell"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-78 (OS Command Injection)"]
+    capec: ["CAPEC-88 (OS Command Injection)"]
+    protocol_layer: "L7 HTTP GET/POST (DVWA command-injection field, shell metacharacter payloads: `; id`, `&&`, backticks)"
+    rationale: >
+      Script confirmed: DVWA command-injection field with classic
+      metacharacter chaining (`;`, `&&`, `|`, backticks, `$(...)`) —
+      textbook T1059.004 delivered through T1190.
+
+  S11:
+    label: FileUpload
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation, Installation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}, {id: TA0003, name: Persistence}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1505.003, name: "Server Software Component: Web Shell"}
+    owasp_2021: "A04:2021 Insecure Design (verify — OWASP's own mapping guidance places unrestricted upload inconsistently between A04 and A05; A04 chosen as the closer fit for 'missing upload-type validation by design')"
+    cwe: ["CWE-434 (Unrestricted Upload of File with Dangerous Type)"]
+    capec: ["CAPEC-242 (Code Injection) (verify)"]
+    protocol_layer: "L7 HTTP POST multipart/form-data (DVWA upload endpoint, PHP webshells)"
+    rationale: >
+      Script confirmed: uploads literal PHP webshells
+      (`system($_GET["cmd"])`, polyglot JPEG/PHP) to DVWA's upload lab.
+      T1505.003 is the correct ATT&CK technique for a dropped web shell;
+      kill-chain-wise this both exploits (upload) and installs (persistent
+      shell artifact on the target).
+
+  S12:
+    label: JWT-NoneAlg
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1606, name: "Forge Web Credentials (verify — no ATT&CK sub-technique targets JWT `alg:none` forgery specifically; T1606 is the closest-matching parent technique)"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+    cwe: ["CWE-347 (Improper Verification of Cryptographic Signature)"]
+    capec: ["CAPEC-115 (Authentication Bypass)"]
+    protocol_layer: "L7 HTTP (Authorization: Bearer header, forged `alg:none` JWT)"
+    rationale: >
+      Script confirmed: builds a JWT with `{"alg":"none"}` header and an
+      empty signature segment, then replays it against a protected
+      balance-check endpoint — classic `alg:none` auth-bypass forgery.
+
+  S13:
+    label: JWT-WeakKey
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1606, name: "Forge Web Credentials (verify, same caveat as S12)"}
+    owasp_2021: "A02:2021 Cryptographic Failures"
+    cwe: ["CWE-326 (Inadequate Encryption Strength)", "CWE-798 (Use of Hard-coded Credentials) (verify, re: the guessable secret 'secret123')"]
+    capec: ["CAPEC-115 (Authentication Bypass)", "CAPEC-112 (Brute Force) (verify, re: how the weak HS256 secret would realistically be recovered)"]
+    protocol_layer: "L7 HTTP (Authorization: Bearer header, HS256 JWT forged with guessed secret)"
+    rationale: >
+      Script confirmed: forges a valid HMAC-SHA256 signature using a known
+      weak secret (`secret123`) to mint an admin token — a cryptographic
+      weak-key failure, distinct from S12's signature-bypass mechanism.
+
+  S14:
+    label: BOLA-IDOR
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application (verify — ATT&CK has no IDOR/BOLA-specific technique; T1190 is the closest-matching parent for exploiting an authorization flaw in a public-facing app)"}
+    owasp_2021: "A01:2021 Broken Access Control"
+    cwe: ["CWE-639 (Authorization Bypass Through User-Controlled Key)"]
+    capec: ["CAPEC-1 (Accessing Functionality Not Properly Constrained by ACLs)"]
+    protocol_layer: "L7 HTTP GET/POST (vuln-bank /check_balance/<account>, sequential + known account IDs)"
+    rationale: >
+      Script confirmed: authenticates as a low-privilege user then
+      enumerates both known and sequentially-generated account numbers
+      against an authorization-unchecked balance endpoint — textbook
+      BOLA/IDOR (OWASP API Top-10 #1).
+
+  S15:
+    label: SSRF
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}, {id: TA0006, name: "Credential Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1552.005, name: "Unsecured Credentials: Cloud Instance Metadata API"}
+    owasp_2021: "A10:2021 Server-Side Request Forgery"
+    cwe: ["CWE-918 (Server-Side Request Forgery)"]
+    capec: ["CAPEC-664 (Server Side Request Forgery)"]
+    protocol_layer: "L7 HTTP (profile-picture-URL field triggers server-side outbound requests to internal/metadata targets)"
+    rationale: >
+      Script confirmed: targets include the real cloud metadata address
+      `169.254.169.254/latest/meta-data/...` plus internal services
+      (127.0.0.1:6379 Redis, the SIEM host). T1552.005 is included because
+      the metadata-endpoint payload is literally present in the script, not
+      a hypothetical — this is also the exact traffic D1 flags as the
+      false-positive source for `success` confirm-regex matching (the
+      *request* URL containing "meta-data", not the response body).
+
+  S16:
+    label: RateLimitBypass
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access (verify — closest tactic for a public API logic-abuse flaw; ATT&CK has no rate-limit-bypass-specific technique)"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application (verify, same caveat)"}
+    owasp_2021: "A04:2021 Insecure Design"
+    cwe: ["CWE-799 (Improper Control of Interaction Frequency)"]
+    capec: ["CAPEC-125 (Flooding) (verify — loose fit; CAPEC has no dedicated IP-spoofing-for-rate-limit-bypass pattern)"]
+    protocol_layer: "L7 HTTP POST (X-Forwarded-For header rotation against /login)"
+    rationale: >
+      Script confirmed: rotates a spoofed `X-Forwarded-For` value per
+      request against the login endpoint to defeat per-IP rate limiting —
+      CWE-799 is the precise weakness id (interaction-frequency control),
+      not CWE-307 (which is specifically about authentication-attempt
+      counting rather than the rate-limit control itself).
+
+  S30:
+    label: PathTraversal
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A01:2021 Broken Access Control"
+    cwe: ["CWE-22 (Path Traversal)"]
+    capec: ["CAPEC-126 (Path Traversal)"]
+    protocol_layer: "L7 HTTP GET (DVWA file-inclusion `page` param, encoded `../` traversal payloads)"
+    rationale: >
+      Script confirmed: 10 traversal payload variants (plain, URL-encoded,
+      double-encoded, overlong-UTF8, Windows-style) against DVWA's `fi`
+      endpoint.
+
+  S31:
+    label: XXE-Injection
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A05:2021 Security Misconfiguration"
+    cwe: ["CWE-611 (Improper Restriction of XML External Entity Reference)"]
+    capec: ["CAPEC-221 (Data Serialization External Entities Exploit)"]
+    protocol_layer: "L7 HTTP POST application/xml and text/xml (bWAPP xxe-1/xxe-2 endpoints)"
+    rationale: >
+      Script confirmed: basic file-read, SSRF-chained, and blind/OOB XXE
+      variants against bWAPP's two XXE endpoints. XXE is explicitly merged
+      into OWASP A05:2021 (it had its own A4 category in OWASP 2017).
+
+  S32:
+    label: SQLi-Blind
+    taxonomy: web_attack
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-89 (SQL Injection)"]
+    capec: ["CAPEC-7 (Blind SQL Injection)", "CAPEC-66 (SQL Injection)"]
+    protocol_layer: "L7 HTTP (time-based SLEEP()/WAITFOR and boolean-based payloads)"
+    rationale: >
+      Script confirmed: time-based (`SLEEP`, `WAITFOR DELAY`) and
+      boolean-based (`1'='1` vs `1'='2`) payload families — CAPEC-7 is the
+      CAPEC catalog's own dedicated Blind SQLi pattern, more precise than
+      the generic CAPEC-66.
+
+  # ─── EXPLOIT ────────────────────────────────────────────────
+  S17:
+    label: LDAPEnum
+    taxonomy: exploit
+    kill_chain_phases: [Reconnaissance, Exploitation]
+    mitre_tactics: [{id: TA0007, name: Discovery}]
+    mitre_techniques:
+      - {id: T1087.002, name: "Account Discovery: Domain Account (verify — target is a standalone LDAP directory, not necessarily an AD domain; closest matching sub-technique)"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-90 (LDAP Injection)", "CWE-200 (Exposure of Sensitive Information) (verify, re: the directory-wide enumeration)"]
+    capec: ["CAPEC-136 (LDAP Injection)", "CAPEC-575 (Account Footprinting) (verify)"]
+    protocol_layer: "L7 LDAP (ldapsearch against ldap://TARGET:8085, anonymous bind + injection filters + credential-guess binds)"
+    rationale: >
+      Script confirmed: plain `ldapsearch` enumeration (account discovery)
+      AND LDAP injection filter strings (`*)(uid=*))(|(uid=*`) AND
+      credential-guessing binds — three techniques in one script. Kept as
+      `exploit` taxonomy (unlike S08, not misfiled: it genuinely both
+      enumerates and injects), but flagged as spanning both Reconnaissance
+      and Exploitation kill-chain phases rather than one.
+
+  S18:
+    label: Log4Shell-RCE
+    taxonomy: exploit
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+    owasp_2021: "A06:2021 Vulnerable and Outdated Components"
+    cwe: ["CWE-502 (Deserialization of Untrusted Data)", "CWE-20 (Improper Input Validation) (verify, secondary)"]
+    capec: ["CAPEC-242 (Code Injection) (verify)"]
+    protocol_layer: "L7 HTTP header injection (JNDI/LDAP lookup string in User-Agent/X-Forwarded-For/etc. headers, port 8086)"
+    rationale: >
+      Script confirmed: CVE-2021-44228 JNDI payloads (`${jndi:ldap://...}`,
+      with WAF-bypass obfuscation variants) sprayed across 10 HTTP headers.
+      Per D5, label by `per_victim_outcome` — `.141` delivered (200),
+      `.142` down (000) in the audited C2 run. CWE-502/CWE-20 are NVD's own
+      assigned weaknesses for CVE-2021-44228; Log4Shell is ATT&CK's
+      canonical cited example for T1190. OWASP A06 (Vulnerable/Outdated
+      Components) is the correct category, not A03 Injection — the root
+      weakness is an outdated, vulnerable Log4j dependency, not a raw
+      input-validation gap in application code.
+
+  S33:
+    label: Shellshock
+    taxonomy: exploit
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}, {id: TA0002, name: Execution}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1059.004, name: "Command and Scripting Interpreter: Unix Shell"}
+    owasp_2021: "A06:2021 Vulnerable and Outdated Components"
+    cwe: ["CWE-78 (OS Command Injection — CVE-2014-6271's assigned CWE)"]
+    capec: ["CAPEC-88 (OS Command Injection)", "CAPEC-13 (Subverting Environment Variable Values)"]
+    protocol_layer: "L7 HTTP headers → CGI (User-Agent/Referer/Cookie/X-Forwarded-For carrying `() { :; };` Bash function payloads to /cgi-bin/* paths)"
+    rationale: >
+      Script confirmed: canonical `() { :; };` CVE-2014-6271 payloads
+      against cgi-bin paths on ports 8081/8082, via multiple HTTP headers.
+      Per D1, the `[SHOCK]` string match is the script's OWN banner, not
+      response evidence — `success` confirmation must come from the
+      response body, never this echoed marker.
+
+  S34:
+    label: Exploit-RFI
+    taxonomy: exploit
+    kill_chain_phases: [Exploitation]
+    mitre_tactics: [{id: TA0001, name: "Initial Access"}]
+    mitre_techniques:
+      - {id: T1190, name: "Exploit Public-Facing Application"}
+      - {id: T1105, name: "Ingress Tool Transfer (verify — applies to the webshell/malware.txt URLs specifically; the php://, data://, expect:// wrapper payloads are local-wrapper abuse, not remote transfer)"}
+    owasp_2021: "A03:2021 Injection"
+    cwe: ["CWE-98 (PHP Remote File Inclusion)", "CWE-829 (Inclusion of Functionality from Untrusted Control Sphere) (verify, broader framing)"]
+    capec: ["CAPEC-193 (PHP Remote File Inclusion) (verify)"]
+    protocol_layer: "L7 HTTP GET (bWAPP rlfi.php / DVWA fi/, mixing true RFI URLs with PHP stream-wrapper LFI payloads)"
+    rationale: >
+      Script confirmed: targets both bWAPP's `rlfi.php` (true RFI, fetching
+      `shell.php`/`malware.txt` from an attacker host) and DVWA's `fi`
+      endpoint with `php://filter`, `data://`, `expect://` wrapper payloads
+      — technically LFI-via-wrapper, filed under the same RFI scenario.
+
+  # ─── BOTNET ─────────────────────────────────────────────────
+  S35:
+    label: Botnet-C2Beacon
+    taxonomy: botnet
+    kill_chain_phases: ["Command & Control"]
+    mitre_tactics: [{id: TA0011, name: "Command and Control"}]
+    mitre_techniques:
+      - {id: T1071.001, name: "Application Layer Protocol: Web Protocols"}
+      - {id: T1090, name: "Proxy (verify — the `Host: updates.legitimate-cdn.com` header beacon mimics domain-fronting but does not use a real front/CDN; flagged as technique-intent, not confirmed network behavior)"}
+    owasp_2021: "N/A (post-compromise C2, outside OWASP Top 10 scope)"
+    cwe: []
+    capec: []
+    protocol_layer: "L7 HTTP GET+POST beacons (15 s interval, base64-encoded 'telemetry', JSON POST /api/ping, spoofed-Host domain-fronting attempt)"
+    rationale: >
+      Script confirmed: plain HTTP GET/POST beacons, all over clear HTTP
+      (not HTTPS/TLS), so T1071.001 (not T1071.002/.003) is precise. No
+      CAPEC entry models generic C2 beaconing cleanly, so left empty rather
+      than forcing a stretch id.
+
+  S36:
+    label: Botnet-Exfil
+    taxonomy: botnet
+    kill_chain_phases: ["Actions on Objectives"]
+    mitre_tactics: [{id: TA0010, name: Exfiltration}]
+    mitre_techniques:
+      - {id: T1041, name: "Exfiltration Over C2 Channel"}
+    owasp_2021: "N/A (post-compromise exfiltration, outside OWASP Top 10 scope)"
+    cwe: ["CWE-200 (Exposure of Sensitive Information) (verify, loose fit — models exfil behavior, not a code weakness in the victim app)"]
+    capec: []
+    protocol_layer: "L7 HTTP POST (staged: fake-credential submit, chunked binary upload, then small single-GET requests with hex labels mimicking DNS-tunneling cadence — all over HTTP, no real DNS)"
+    rationale: >
+      Script confirmed: three-stage POST/GET pattern over plain HTTP to the
+      same C2 host; the "DNS-tunneling-like" stage 3 is HTTP GETs with
+      hex-labeled paths, not actual DNS traffic — protocol_layer reflects
+      what is really on the wire, not what the script's comments evoke.
+
+# ═══════════════════════════════════════════════════════════════
+#  CLASS-LEVEL ROLLUP
+#  One row per `taxonomy` value in scenario_matrix.yaml, summarizing
+#  the dominant kill_chain_phase / MITRE tactic / OWASP category the
+#  class occupies. Scenario-level entries above are authoritative;
+#  this is a convenience rollup for class-level reporting only.
+# ═══════════════════════════════════════════════════════════════
+class_rollup:
+  reconnaissance:
+    scenario_ids: [S01, S02, S22, S23, S08]
+    dominant_kill_chain_phase: Reconnaissance
+    dominant_mitre_tactic: {id: TA0043, name: Reconnaissance}
+    owasp_2021: "N/A"
+    note: "Includes S08 under the D6 technique correction, not its filed web_attack class."
+
+  bruteforce:
+    scenario_ids: [S03, S04, S24, S25]
+    dominant_kill_chain_phase: Exploitation
+    dominant_mitre_tactic: {id: TA0006, name: "Credential Access"}
+    owasp_2021: "A07:2021 Identification and Authentication Failures"
+
+  dos:
+    scenario_ids: [S26, S27, S28]
+    dominant_kill_chain_phase: "Actions on Objectives"
+    dominant_mitre_tactic: {id: TA0040, name: Impact}
+    owasp_2021: "N/A"
+    note: "Technique splits by sub-type: T1499.002 (Slowloris), T1498.001 (UDP), T1499.003 (HTTP flood) — see per-scenario rows, do not collapse to one technique at class level."
+
+  ddos:
+    scenario_ids: [S20, S21, S29]
+    dominant_kill_chain_phase: "Actions on Objectives"
+    dominant_mitre_tactic: {id: TA0040, name: Impact}
+    owasp_2021: "N/A"
+    note: "S20's filed label (DDoS-HTTP) does not match its wire technique (SYN flood, same as S21) — see S20 rationale."
+
+  web_attack:
+    scenario_ids: [S05, S06, S07, S09, S10, S11, S12, S13, S14, S15, S16, S30, S31, S32]
+    dominant_kill_chain_phase: Exploitation
+    dominant_mitre_tactic: {id: TA0001, name: "Initial Access"}
+    owasp_2021: "Mixed — A01/A02/A03/A04/A05/A07/A10 depending on scenario; see per-scenario rows. A03 Injection is the single largest sub-bucket (S05,S06,S07,S09,S10,S31,S32)."
+    note: "S08 is excluded here under the D6 correction (filed web_attack, mapped to reconnaissance)."
+
+  exploit:
+    scenario_ids: [S17, S18, S33, S34]
+    dominant_kill_chain_phase: Exploitation
+    dominant_mitre_tactic: {id: TA0001, name: "Initial Access"}
+    owasp_2021: "A06:2021 (Log4Shell, Shellshock) / A03:2021 (LDAP enum injection, RFI)"
+    note: "S17 (LDAPEnum) is the one scenario in this class with a Discovery-tactic component alongside Initial-Access-adjacent injection."
+
+  botnet:
+    scenario_ids: [S35, S36]
+    dominant_kill_chain_phase: "Command & Control / Actions on Objectives (split: S35=C2, S36=Exfiltration)"
+    dominant_mitre_tactic: "TA0011 (S35) / TA0010 (S36)"
+    owasp_2021: "N/A"
+
+  benign:
+    scenario_ids: []
+    dominant_kill_chain_phase: "N/A (not an attack phase)"
+    dominant_mitre_tactic: "N/A"
+    owasp_2021: "N/A"
+    note: "No scenario id in scenario_matrix.yaml; benign traffic is background/control traffic per capture_config.yaml, not a scheduled scenario."

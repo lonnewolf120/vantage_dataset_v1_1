@@ -1,0 +1,80 @@
+taxonomy:
+  - label: Benign
+    family: benign
+    mitre: []
+
+  - label: Recon-Scan
+    family: reconnaissance
+    mitre: [TA0043]
+
+  - label: DDoS-HTTP
+    family: volumetric
+    mitre: [T1498.001]
+
+  - label: DDoS-SYN
+    family: volumetric
+    mitre: [T1498.001]
+
+  - label: BruteForce-SSH
+    family: credential
+    mitre: [T1110.001]
+
+  - label: BruteForce-Web
+    family: credential
+    mitre: [T1110.001]
+
+  - label: SQLi-Auth
+    family: injection
+    mitre: [T1190]
+
+  - label: SQLi-GraphQL
+    family: injection
+    mitre: [T1190]
+
+  - label: XSS-Reflected
+    family: injection
+    mitre: [T1059.007]
+
+  - label: XSS-Stored
+    family: injection
+    mitre: [T1059.007]
+
+  - label: CmdInjection
+    family: injection
+    mitre: [T1059]
+
+  - label: FileUpload
+    family: execution
+    mitre: [T1190]
+
+  - label: JWT-NoneAlg
+    family: auth_abuse
+    mitre: [T1550]
+
+  - label: JWT-WeakKey
+    family: auth_abuse
+    mitre: [T1550]
+
+  - label: BOLA-IDOR
+    family: auth_abuse
+    mitre: [T1078]
+
+  - label: SSRF
+    family: server_abuse
+    mitre: [T1190]
+
+  - label: RateLimitBypass
+    family: api_abuse
+    mitre: [T1190]
+
+  - label: LDAPEnum
+    family: discovery
+    mitre: [T1087]
+
+  - label: Log4Shell
+    family: rce
+    mitre: [T1190]
+
+  - label: PromptInjection
+    family: ai_attack
+    mitre: [T1190]

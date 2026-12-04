@@ -1,0 +1,9 @@
+# Private scrubber secrets: never commit the filled-in copies
+scrub_secrets.json
+scrub_secrets.env
+# Build and runtime outputs
+bin/
+__pycache__/
+*.pyc
+artifacts/
+logs/

@@ -1,0 +1,118 @@
+# Top-up campaign: exploit + botnet only, 12 rounds
+# Goal: bring exploit to ≥3000 flows, botnet to ≥4000 flows
+num_rounds: 12
+inter_round_gap_sec: 60
+
+scenarios:
+
+  # ─── EXPLOIT ─────────────────────────────────────────────────
+  - id: E01
+    label: Log4Shell-RCE
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141, 192.0.2.142]
+    tool: custom
+    duration_sec: 180
+    script: scripts/attacks/exploit_log4shell_full.sh
+    repeat: true
+
+  - id: E02
+    label: Shellshock
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/shellshock.sh
+    repeat: true
+
+  - id: E03
+    label: Exploit-RFI
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/rfi_exploit.sh
+    repeat: true
+
+  - id: E04
+    label: Exploit-SSTI
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 180
+    script: scripts/attacks/exploit_ssti.sh
+    repeat: true
+
+  - id: E05
+    label: Exploit-Struts
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 180
+    script: scripts/attacks/exploit_struts.sh
+    repeat: true
+
+  - id: E06
+    label: Exploit-Heartbleed
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/exploit_heartbleed.sh
+    repeat: true
+
+  - id: E07
+    label: Exploit-Deserialization
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/exploit_deserialization.sh
+    repeat: true
+
+  - id: E08
+    label: Exploit-LDAPi
+    taxonomy: exploit
+    attacker: 203.0.113.66
+    targets: [192.0.2.142]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/ldap_enum.sh
+    repeat: true
+
+  # ─── BOTNET ──────────────────────────────────────────────────
+  - id: B01
+    label: Botnet-C2Beacon
+    taxonomy: botnet
+    attacker: 203.0.113.66
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 300
+    script: scripts/attacks/botnet_persistent.sh
+    repeat: true
+
+  - id: B02
+    label: Botnet-Exfil
+    taxonomy: botnet
+    attacker: 203.0.113.66
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 180
+    script: scripts/attacks/botnet_exfil.sh
+    repeat: true
+
+  - id: B03
+    label: Botnet-C2Beacon
+    taxonomy: botnet
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 300
+    script: scripts/attacks/botnet_c2.sh
+    repeat: true

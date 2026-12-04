@@ -1,0 +1,17 @@
+# Mass assignment / excessive property exposure campaign (OWASP API Security Top 10
+# 2023, API3/API6). Confirmed exploitable via direct source inspection and a live test:
+# POST /register with extra JSON fields (is_admin, balance) writes them straight into
+# the new row -- unauthenticated privilege escalation + balance injection in one request.
+num_rounds: 300
+inter_round_gap_sec: 180
+
+scenarios:
+  - id: MA01
+    label: MassAssignment-Register
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.145]
+    tool: custom
+    duration_sec: 20
+    script: scripts/attacks/mass_assignment_register.sh
+    repeat: true

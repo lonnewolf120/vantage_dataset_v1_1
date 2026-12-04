@@ -1,0 +1,18 @@
+# BOLA + SQL injection against the bill-payment API. New, distinct fintech surface
+# (different endpoint/vulnerability shape from the existing SQLi-Auth/BOLA-IDOR
+# scenarios) using only already-deployed vuln-bank infrastructure. Confirmed live:
+# the "1 OR 1=1" card_id payload alters the query's result set (verified via a
+# distinguishable response), proving the injection executes as real SQL.
+num_rounds: 300
+inter_round_gap_sec: 180
+
+scenarios:
+  - id: BP01
+    label: SQLi-BOLA-BillPayments
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.150]
+    tool: custom
+    duration_sec: 30
+    script: scripts/attacks/sqli_bola_billpayments.sh
+    repeat: true

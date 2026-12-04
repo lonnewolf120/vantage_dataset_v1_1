@@ -1,0 +1,18 @@
+capture:
+  host: 203.0.113.66
+  user: mist
+  interface: eth1
+  pcap_dir: /data/pcaps
+  ring_buffer_size_mb: 1024   # 1 GB per file
+  ring_buffer_files: 20        # 20 GB rolling buffer on kali
+  transfer_host: 192.0.2.101
+  transfer_user: labadmin
+  transfer_dir: /data/dataset_generation/artifacts/pcaps
+  delete_after_transfer: false  # forced false for the released archive — the deposit retains all PCAPs (was true on the live capture host, a disk-bounded rolling pipeline)
+
+processing:
+  delete_pcap_after_extract: false  # forced false for the released archive — NEVER delete the retained PCAPs during a flow re-extraction (was true on the live capture host)
+  min_flows_per_pcap: 100
+  cic_timeout_seconds: 3600
+cicflowmeter_jar: /data/CICFlowMeter/build/libs/CICFlowMeter-4.0.jar
+jvm_heap: 12g

@@ -1,0 +1,90 @@
+# Modern-vector + thin-class top-up campaign. Adds OWASP API Security Top 10 (2023)
+# techniques not previously exercised (SSRF-to-cloud-credential-theft, broken
+# authentication across API versions, BOLA on a fintech card API, broken function-level
+# authorization / forced browsing) and tops up the two classes hit hardest by the
+# labeling-fix relabel (botnet -52%, bruteforce -15%). All scenarios map into the
+# existing web_attack/botnet/bruteforce taxonomy classes -- no new classes, just
+# genuine technique diversity and volume. Designed to run unattended for ~24-30 hours.
+num_rounds: 300
+inter_round_gap_sec: 300
+
+scenarios:
+  - id: M01
+    label: SSRF-CloudMetadata
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 30
+    script: scripts/attacks/ssrf_cloud_metadata.sh
+    repeat: true
+
+  - id: M02
+    label: AuthBypass-PasswordReset
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 30
+    script: scripts/attacks/auth_bypass_pwreset.sh
+    repeat: true
+
+  - id: M03
+    label: BOLA-VirtualCards
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 45
+    script: scripts/attacks/bola_virtualcards.sh
+    repeat: true
+
+  - id: M04
+    label: BFLA-AdminProbe
+    taxonomy: web_attack
+    attacker: 203.0.113.66
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 20
+    script: scripts/attacks/bfla_admin_probe.sh
+    repeat: true
+
+  # M05-M07 capped at a fraction of the matrix's 300 rounds: hydra alone produced
+  # ~1GB of raw packets per single 240s run (confirmed directly -- 8GB from just the
+  # first two rounds of this matrix) while yielding only a handful of CICFlowMeter
+  # flow records, since a continuous SSH brute force is one long-lived flow, not many
+  # distinct ones. The original campaign design used 8-11 rounds for these exact
+  # scenarios; this keeps them in that same range instead of scaling with num_rounds.
+  - id: M05
+    label: BruteForce-SSH
+    taxonomy: bruteforce
+    attacker: 203.0.113.66
+    targets: [192.0.2.81]
+    tool: hydra
+    duration_sec: 90
+    max_rounds: 20
+    service: ssh
+    args: "-l labadmin -P /usr/share/wordlists/rockyou.txt -t 4 -f -V"
+    repeat: true
+
+  - id: M06
+    label: Botnet-C2Beacon
+    taxonomy: botnet
+    attacker: 203.0.113.66
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 300
+    max_rounds: 30
+    script: scripts/attacks/botnet_persistent.sh
+    repeat: true
+
+  - id: M07
+    label: Botnet-Exfil
+    taxonomy: botnet
+    attacker: 203.0.113.66
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 180
+    max_rounds: 30
+    script: scripts/attacks/botnet_exfil.sh
+    repeat: true

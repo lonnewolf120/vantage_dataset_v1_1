@@ -1,0 +1,390 @@
+# ═══════════════════════════════════════════════════════════════
+#  CYBER RANGE ATTACK SCENARIO MATRIX  — v2 (final-run)
+#  8-class taxonomy: benign, ddos, dos, reconnaissance,
+#                    bruteforce, web_attack, exploit, botnet
+#
+#  Scheduling model:
+#    num_rounds: how many times the FULL set of repeatable
+#                scenarios is executed across the capture window
+#    repeat: false  → run only in round 1 (SQLi, heavy scans)
+#    repeat: true   → run every round
+#    max_rounds: N  → cap repeats for noisy scenarios
+# ═══════════════════════════════════════════════════════════════
+
+num_rounds: 8          # 8 passes across a 24h window ≈ 1 pass every 3h
+inter_round_gap_sec: 300  # 5 min benign gap between rounds
+
+scenarios:
+
+  # ─── RECONNAISSANCE ──────────────────────────────────────────
+  - id: S01
+    label: Recon-Scan
+    taxonomy: reconnaissance
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141, 192.0.2.142]
+    tool: nmap
+    duration_sec: 120
+    args: "-sV -p 8081,8082,8083,8085,8086 --open -T4"
+    repeat: true
+
+  - id: S02
+    label: Recon-Scan
+    taxonomy: reconnaissance
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: masscan
+    duration_sec: 60
+    args: "-p 1-9999 --rate 2000"
+    sudo: true
+    repeat: true
+
+  - id: S22
+    label: Recon-DirBust
+    taxonomy: reconnaissance
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: gobuster
+    duration_sec: 180
+    args: "dir -u http://TARGET:8082 -w /usr/share/wordlists/dirb/common.txt -q -t 20"
+    repeat: true
+
+  - id: S23
+    label: Recon-ServiceEnum
+    taxonomy: reconnaissance
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: nmap
+    duration_sec: 120
+    args: "-sV -sC -p 21,22,80,443,8081,8082,8083,8085,8086 --script=banner,http-title -T4"
+    repeat: false
+
+  # ─── BRUTEFORCE ──────────────────────────────────────────────
+  - id: S03
+    label: BruteForce-SSH
+    taxonomy: bruteforce
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.81]
+    tool: hydra
+    duration_sec: 240
+    service: ssh
+    args: "-l labadmin -P /usr/share/wordlists/rockyou.txt -t 6 -f -V"
+    repeat: true
+
+  - id: S04
+    label: BruteForce-Web
+    taxonomy: bruteforce
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: hydra
+    duration_sec: 180
+    service: "http-post-form"
+    args: "-l admin -P /usr/share/wordlists/rockyou.txt -t 4 -f -s 8081"
+    service_params: "/dvwa/login.php:username=^USER^&password=^PASS^&Login=Login:Login failed"
+    repeat: true
+
+  - id: S24
+    label: BruteForce-HTTP
+    taxonomy: bruteforce
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: hydra
+    duration_sec: 180
+    service: "http-post-form"
+    args: "-l bee -P /usr/share/wordlists/rockyou.txt -t 6 -f -s 8082"
+    service_params: "/bWAPP/login.php:login=^USER^&password=^PASS^&security_level=0&form=submit:Invalid credentials"
+    repeat: true
+
+  - id: S25
+    label: BruteForce-HTTP
+    taxonomy: bruteforce
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: hydra
+    duration_sec: 180
+    service: "http-get"
+    args: "-l admin -P /usr/share/wordlists/rockyou.txt -t 8 -f -s 8081"
+    service_params: "/dvwa/login.php"
+    repeat: true
+
+  # ─── DoS (single-source) ─────────────────────────────────────
+  - id: S26
+    label: DoS-Slowloris
+    taxonomy: dos
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: slowhttptest
+    duration_sec: 120
+    args: "-c 500 -H -i 10 -r 200 -t GET -u http://TARGET:8082 -x 24 -p 3"
+    sudo: true
+    repeat: true
+
+  - id: S27
+    label: DoS-UDP
+    taxonomy: dos
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: hping3
+    duration_sec: 60
+    args: "--udp -p 53 --flood"
+    sudo: true
+    repeat: true
+
+  - id: S28
+    label: DoS-HTTP-Flood
+    taxonomy: dos
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/dos_http_flood.sh
+    repeat: true
+
+  # ─── DDoS (multi-source) ─────────────────────────────────────
+  - id: S20
+    label: DDoS-HTTP
+    taxonomy: ddos
+    attackers: [203.0.113.66, 203.0.113.64, 203.0.113.65]
+    targets: [192.0.2.141]
+    tool: hping3
+    duration_sec: 180
+    args: "-S --flood -p 8082"
+    sudo: true
+    repeat: true
+
+  - id: S21
+    label: DDoS-SYN
+    taxonomy: ddos
+    attackers: [203.0.113.66, 203.0.113.64, 203.0.113.65]
+    targets: [192.0.2.141]
+    tool: hping3
+    duration_sec: 120
+    args: "-S --flood -p 8081 --rand-source"
+    sudo: true
+    repeat: true
+
+  - id: S29
+    label: DDoS-ICMP
+    taxonomy: ddos
+    attackers: [203.0.113.66, 203.0.113.64, 203.0.113.65]
+    targets: [192.0.2.141]
+    tool: hping3
+    duration_sec: 60
+    args: "--icmp --flood"
+    sudo: true
+    repeat: true
+
+  # ─── WEB ATTACK ──────────────────────────────────────────────
+  - id: S05
+    label: SQLi-Auth
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: sqlmap
+    duration_sec: 300
+    args: "-u http://TARGET:8083/login --data '{\"username\":\"admin\",\"password\":\"test\"}' --method POST --level 3 --risk 2 --batch --output-dir /tmp/sqlmap_out --timeout 10"
+    repeat: false
+    max_rounds: 2
+
+  - id: S06
+    label: SQLi-DVWA
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: sqlmap
+    duration_sec: 240
+    args: "-u 'http://TARGET:8081/dvwa/vulnerabilities/sqli/?id=1&Submit=Submit' --cookie 'PHPSESSID=placeholder;security=low' --batch --level 2 --timeout 10"
+    repeat: false
+    max_rounds: 2
+
+  - id: S07
+    label: SQLi-GraphQL
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/sqli_graphql.sh
+    repeat: true
+
+  - id: S08
+    label: XSS-Reflected
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141, 192.0.2.142]
+    tool: nikto
+    duration_sec: 180
+    args: "-h http://TARGET:8082 -Tuning 4 -timeout 3"
+    repeat: true
+
+  - id: S09
+    label: XSS-Stored
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/xss_stored.sh
+    repeat: true
+
+  - id: S10
+    label: CmdInjection
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/cmd_injection.sh
+    repeat: true
+
+  - id: S11
+    label: FileUpload
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/file_upload.sh
+    repeat: true
+
+  - id: S12
+    label: JWT-NoneAlg
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/jwt_none.sh
+    repeat: true
+
+  - id: S13
+    label: JWT-WeakKey
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/jwt_weakkey.sh
+    repeat: true
+
+  - id: S14
+    label: BOLA-IDOR
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/bola_idor.sh
+    repeat: true
+
+  - id: S15
+    label: SSRF
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/ssrf.sh
+    repeat: true
+
+  - id: S16
+    label: RateLimitBypass
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/rate_limit_bypass.sh
+    repeat: true
+
+  - id: S30
+    label: PathTraversal
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/path_traversal.sh
+    repeat: true
+
+  - id: S31
+    label: XXE-Injection
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/xxe_injection.sh
+    repeat: true
+
+  - id: S32
+    label: SQLi-Blind
+    taxonomy: web_attack
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/sqli_blind.sh
+    repeat: true
+
+  # ─── EXPLOIT ────────────────────────────────────────────────
+  - id: S17
+    label: LDAPEnum
+    taxonomy: exploit
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/ldap_enum.sh
+    repeat: true
+
+  - id: S18
+    label: Log4Shell-RCE
+    taxonomy: exploit
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141, 192.0.2.142]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/log4shell.sh
+    repeat: true
+
+  - id: S33
+    label: Shellshock
+    taxonomy: exploit
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/shellshock.sh
+    repeat: true
+
+  - id: S34
+    label: Exploit-RFI
+    taxonomy: exploit
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.141]
+    tool: custom
+    duration_sec: 90
+    script: scripts/attacks/rfi_exploit.sh
+    repeat: true
+
+  # ─── BOTNET ─────────────────────────────────────────────────
+  - id: S35
+    label: Botnet-C2Beacon
+    taxonomy: botnet
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 300
+    script: scripts/attacks/botnet_c2.sh
+    repeat: true
+    max_rounds: 999
+
+  - id: S36
+    label: Botnet-Exfil
+    taxonomy: botnet
+    attackers: [attacker-src-68, attacker-src-69, attacker-src-70]
+    targets: [192.0.2.101]
+    tool: custom
+    duration_sec: 120
+    script: scripts/attacks/botnet_exfil.sh
+    repeat: true

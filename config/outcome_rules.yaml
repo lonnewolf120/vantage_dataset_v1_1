@@ -1,0 +1,136 @@
+# VANTAGE-NIDS — outcome derivation ruleset
+# Contract: flow-index.spec.md §4, AGENT_BUILD_GUIDELINES.md §3, PRD R-L4 / TO-01..06.
+#
+# Purpose: deterministic D(tool_name, scenario_id, block_text, exit_code) -> outcome,
+# applied PER (source, victim) block parsed from the per-scenario stdout logs
+# (artifacts/logs/{sid}_r{round}_{SESSION}.log). The manifest `notes` field is hollow;
+# the signal is the tool stdout on disk.
+#
+# rule_id is the SHA-256 (first 16 hex) of this file's canonical bytes, computed at load
+# (lib/outcome.py). Recorded per entry in outcome_derivation.rule_id.
+#
+# Outcome semantics (AGENT_BUILD_GUIDELINES §3.1):
+#   success = objective achieved (creds found / shell / injection confirmed / enum complete /
+#             flood ran its clock). Requires an objective-confirming marker, not mere 2xx.
+#   partial = ran to completion, objective NOT confirmed (delivered but unverified).
+#   fail    = tool errored, crashed, could not connect, or did not run.
+#
+# failure_mode (for every non-success; AGENT_BUILD_GUIDELINES §3.2 — only (a) is releasable):
+#   target_declined  (a) attack reached target, target refused (hydra "0 valid", sqlmap "not injectable")
+#                         -> legitimate attempt=fail, KEEP as hard negative.
+#   command_bug      (b) orchestrator/command defect (nikto double -h -> wrong port) -> unlabeled; fix=code.
+#   service_down     (c) service not up at capture (log4shell 000 on .141:8086)     -> unlabeled; fix=pre-flight.
+#   misconfigured    (d) scenario config wrong (sqlmap placeholder cookie -> 403)    -> unlabeled; fix=config.
+
+version: "0.1.0"
+rule_id: auto          # set to content hash at load
+
+# ── Tool-class resolution ────────────────────────────────────────────────────
+# Named tools map directly. `custom` resolves via custom_scripts[<scenario_id>].class.
+tool_class:
+  hping3:        flood
+  slowhttptest:  slow
+  nmap:          scan
+  masscan:       scan
+  gobuster:      scan
+  nikto:         scan
+  hydra:         bruteforce
+  sqlmap:        web
+  # custom: resolved per-scenario (see custom_scripts)
+
+# timeout = reaching the configured duration without the process exiting on its own.
+# For flood/slow tools that is the DESIGNED success condition; for everyone else it is anomalous.
+timeout_semantics:
+  flood:       success    # hping3 --flood, dos_http_flood: run the clock out by design
+  slow:        success    # slowhttptest: holds connections open for the window (S26 clean 62s)
+  scan:        partial    # a scan cut off by timeout ran but may be incomplete
+  bruteforce:  fail       # hydra cut off = did not exhaust / did not register a hit
+  web:         partial
+  exploit:     partial
+  botnet:      success    # beacon/exfil loops are duration-bounded by design
+
+# ── Universal pre-checks (run BEFORE tool/custom logic, over the whole block) ──
+# Precedence is deliberate (holdout-validated):
+#   1. exec_failure  (binary missing)        -> fail / command_bug
+#   2. tool-specific command_bug (wrong port/flag) -> fail / command_bug   [tools.<t>.command_bug]
+#   3. tool success / target_declined / misconfigured                     [tools.<t>.*]
+#   4. connect_failure (reachability)        -> fail / service_down
+#   5. custom http/marker logic; then exit_code fallback
+# connect_failure must run AFTER tool command_bug so nikto's "unable to connect :80"
+# (caused by the double -h bug) is command_bug, not a service_down false-negative.
+pre_checks:
+  exec_failure:    'command not found|:\s*not found|No such file or directory'
+  connect_failure: 'could not connect|connection refused|unable to connect to the target|unable to connect to \S+|timeout connecting|failed to connect|couldn''t connect'
+
+# ── Named-tool stdout patterns (first match wins: command_bug > success > declined > misconfig) ──
+# Python `re`, case-insensitive, searched over the per-(source,target) block.
+tools:
+  hydra:
+    success:          '\[\d+\]\[[^\]]+\]\s+host:\s+\S+\s+login:'      # a recovered credential line
+    declined_partial: '\b0 valid password(s)? found|0 of \d+ target' # ran + target refused -> partial/target_declined (attempted bruteforce, R-L5)
+    attempted:        '\[ATTEMPT\] target|Invalid credentials|Login failed'  # reached + tried, inconclusive -> partial
+    command_bug:      'child died|all children were disabled|too many connection errors|restorefile.*abort.*error'  # aborted WITHOUT reaching the target
+  sqlmap:
+    success:          "is vulnerable|parameter '[^']+' .*is injectable|appears to be injectable"
+    target_declined:  'all tested parameters do not appear to be injectable|does not (appear to be|seem) (dynamic|injectable)'
+    misconfigured:    'HTTP error code \(?40[13]\)?|login form|CSRF token'   # 403/401 (with or without parens) = unauth/placeholder session
+  nmap:
+    success:          'Nmap scan report for|Nmap done:.*1 .* host up|/tcp\s+open'
+    target_declined:  'Nmap done:.*0 .* host(s)? up|0 hosts up'
+  masscan:
+    success:          'Discovered open port'
+    target_declined:  'no results|0 open'
+  gobuster:
+    success:          '\(Status:\s*(200|204|301|302|307|401|403)\)'   # at least one path resolved
+    command_bug:      'status code that matches the provided options|wildcard option|error: the server returns'  # bails w/o --wildcard
+  nikto:
+    command_bug:      'unable to connect to \S+:80|no web server|0 host\(s\) tested'  # double -h -> :80
+    success:          '\d+ host\(s\) tested|\+ \d+ item\(s\) reported|target ip:'     # scan actually ran
+  slowhttptest:
+    success:          'test ended|service available|slow (headers|read)|Hld\s'     # ran the window
+  hping3:
+    # hping3 flood stdout is NOT in the S-logs (runner redirects to remote /tmp); outcome falls
+    # back to exit_code with flood timeout_semantics. Flagged low-confidence (derived_from=exit_code).
+    success:          'packets transmitted'
+
+# ── Custom-script markers (keyed by scenario_id) ─────────────────────────────
+# class: tool-class for timeout semantics.
+# http_markers: true => parse `→ NNN` curl codes from the block.
+# confirm:  regex that CONFIRMS the objective (=> success). Conservative: a 2xx code alone is
+#           NEVER an objective-confirm (that is only `partial`); confirm must match RESPONSE
+#           CONTENT (leaked secret, extracted token, shell output), never an echoed request/probe URL.
+# declined: regex meaning target refused the authenticated/injection attempt (=> target_declined).
+# misconfig: regex meaning the script never authenticated / wrong setup (=> misconfigured).
+# completion: regex that the script ran to its end (distinguishes partial from crash/fail).
+custom_defaults:
+  http_markers: true
+  all_zero_is_service_down: true      # every parsed code == 000 => fail, service_down
+  deliver_code: '^(2\d\d|3\d\d)$'     # a code meaning the request landed
+  confirm: null
+  completion: 'Complete|Done|complete'
+custom_scripts:
+  S28: {script: dos_http_flood.sh,  class: flood,   http_markers: false, completion: 'flood complete'}
+  S07: {script: sqli_graphql.sh,    class: web,     confirm: "token.{0,20}ey[A-Za-z0-9_-]{6,}|\"id\":|\"email\":", misconfig: 'Login failed — generating unauthenticated', completion: '\[SQLi-GraphQL\] Complete'}
+  S09: {script: xss_stored.sh,      class: web,     completion: '\[XSS-Stored\] Complete'}
+  S10: {script: cmd_injection.sh,   class: web,     confirm: 'uid=\d+\(|root:.*:0:0:|www-data', completion: '\[CmdInjection\] Complete'}
+  S11: {script: file_upload.sh,     class: web,     confirm: 'shell uploaded|webshell|cmd=|<\?php', completion: '\[FileUpload\] Complete'}
+  S12: {script: jwt_none.sh,        class: web,     confirm: 'balance"?\s*[:=]\s*\d|is_admin"?\s*[:=]\s*true', misconfig: 'Login failed, trying default'}
+  S13: {script: jwt_weakkey.sh,     class: web,     confirm: 'balance"?\s*[:=]\s*\d|"?secret"?\s*[:=]|forged.*accepted', completion: '\[JWT-WeakKey\] Complete'}
+  S14: {script: bola_idor.sh,       class: web,     confirm: 'Users exposed: \d+', completion: '\[BOLA\] Complete'}   # objective = enumerated accounts, not a 200
+  S15: {script: ssrf.sh,            class: web,     confirm: 'AccessKeyId|SecretAccessKey|"?secret"?\s*[:=]\s*\S|root:.*:0:0:|BEGIN [A-Z]+ PRIVATE', completion: '\[SSRF\] Complete'}  # response secret, not echoed URL
+  S16: {script: rate_limit_bypass.sh, class: web,   confirm: null, completion: null}   # bypass delivery alone = partial
+  S30: {script: path_traversal.sh,  class: web,     confirm: 'root:.*:0:0:|\[boot\]|etc/passwd', completion: '\[TRAV\] Done'}
+  S31: {script: xxe_injection.sh,   class: web,     confirm: 'root:.*:0:0:|SYSTEM|ENTITY', completion: '\[XXE\] Done'}
+  S32: {script: sqli_blind.sh,      class: web,     confirm: 'true.*false|differ|boolean', completion: '\[SQLI-B\] Done'}
+  S17: {script: ldap_enum.sh,       class: exploit, confirm: 'dn:|objectClass|uid=', completion: '\[LDAP\] Done'}
+  S18: {script: log4shell.sh,       class: exploit, confirm: null, completion: '\[Log4Shell\] Complete'}   # JNDI callback unobservable in stdout -> 200 caps at partial
+  S33: {script: shellshock.sh,      class: exploit, confirm: null, completion: '\[SHOCK\] Done'}   # curl->/dev/null: no response in stdout; 'Vulnerable/ShellShock' only appear in the script's own banner/payloads -> would false-positive. Honest verdict: partial.
+  S34: {script: rfi_exploit.sh,     class: exploit, confirm: 'included|RFI-OK|uid=', completion: '\[RFI\] Done'}
+  S35: {script: botnet_c2.sh,       class: botnet,  confirm: 'Beacon sequence complete', completion: 'Beacon sequence complete'}
+  S36: {script: botnet_exfil.sh,    class: botnet,  confirm: 'Simulation complete', completion: 'Simulation complete'}
+
+# ── Ship threshold (AGENT_BUILD_GUIDELINES §3.2.4) ──
+# A positive class needs >= N delivered flows across >= M (entry,round) occurrences.
+ship_threshold:
+  min_delivered_entries: 3     # M
+  min_rounds: 2                # distinct rounds

@@ -1,0 +1,58 @@
+control:
+  ip: 203.0.113.22
+  user: OPERATOR_USER
+
+attackers:
+  - name: attacker-kali
+    ip: 203.0.113.66
+    user: mist
+    role: primary_attacker
+    capture_iface: eth1
+    pcap_dir: /data/pcaps
+
+  - name: attacker-red04
+    ip: 203.0.113.64
+    user: mist
+    role: ddos_source_2
+
+  - name: botnet-red05
+    ip: 203.0.113.65
+    user: mist
+    role: ddos_source_3
+
+victims:
+  - name: blue01-vulnweb
+    ip: 192.0.2.141
+    user: labadmin
+    role: primary_victim
+    services:
+      dvwa:       { port: 8081 }
+      bwapp:      { port: 8082 }
+      vuln-bank:  { port: 8083 }
+      defense-net:{ port: 8085 }
+      ldap:       { port: 8086 }
+      log4shell:  { port: 8087 }
+
+  - name: blue02-vulnweb
+    ip: 192.0.2.142
+    user: labadmin
+    role: secondary_victim
+    services:
+      dvwa:      { port: 8081 }
+      bwapp:     { port: 8082 }
+      vuln-bank: { port: 8083 }
+
+  - name: blue01-rdp
+    ip: 192.0.2.81
+    user: labadmin
+    role: ssh_victim
+
+processing:
+  name: shared-siem
+  ip: 192.0.2.101
+  user: labadmin
+  base_dir: /data/dataset_generation
+  pcap_dir: /data/dataset_generation/artifacts/pcaps
+  flows_dir: /data/dataset_generation/artifacts/flows
+  cicflowmeter_jar: /data/CICFlowMeter/build/libs/CICFlowMeter-4.0.jar
+  jvm_heap: 12g
