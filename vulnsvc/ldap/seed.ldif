@@ -1,0 +1,40 @@
+# Demo accounts (training data only). Base DN dc=mist,dc=range is created by the image.
+dn: ou=people,dc=mist,dc=range
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=mist,dc=range
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=alice,ou=people,dc=mist,dc=range
+objectClass: inetOrgPerson
+uid: alice
+cn: Alice Demo
+sn: Demo
+mail: alice@mist.range
+userPassword: alice123
+
+dn: uid=bob,ou=people,dc=mist,dc=range
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob Demo
+sn: Demo
+mail: bob@mist.range
+userPassword: bob123
+
+dn: uid=carol,ou=people,dc=mist,dc=range
+objectClass: inetOrgPerson
+uid: carol
+cn: Carol Demo
+sn: Demo
+mail: carol@mist.range
+userPassword: carol123
+
+dn: uid=svc_backup,ou=people,dc=mist,dc=range
+objectClass: inetOrgPerson
+uid: svc_backup
+cn: Backup Service
+sn: Service
+mail: backup@mist.range
+userPassword: Backup2026!

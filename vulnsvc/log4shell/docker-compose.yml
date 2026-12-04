@@ -1,0 +1,9 @@
+# Training-target Log4j-vulnerable app (log4j-core 2.14.1, JDK 8u181). Logs the
+# X-Api-Version request header, so ${jndi:ldap://...} triggers the outbound lookup.
+services:
+  log4shell:
+    image: ghcr.io/christophetd/log4shell-vulnerable-app:latest
+    container_name: vulnsvc_log4shell
+    restart: unless-stopped
+    ports:
+      - "8086:8080"

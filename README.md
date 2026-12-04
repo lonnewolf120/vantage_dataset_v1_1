@@ -11,6 +11,12 @@ September multi-source capture, or September primary-host capture).
 - The `ai_attack` (prompt-injection) tooling is excluded: that class is not part of this release.
   See `EXCLUDED.md` for the full list of omitted items and the reason for each.
 
+## Layout
+- `scripts/`, `lib/`, `config/`: the pipeline (stage table in `PIPELINE.md`).
+- `setup/`: attack-source and benign-source containers (see `setup/README.md`).
+- `vulnsvc/`: LDAP, Log4Shell and Shellshock target services.
+- `schema/`: manifest JSON schema.
+
 ## Running
 - Paths refer to the working tree in which the scripts were run. Set `PROJECT_ROOT` to that tree
   before running the packaging scripts under `scripts/september/packaging/`.

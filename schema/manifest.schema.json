@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mist-cyberrange/schemas/vantage-manifest-1.1.0.json",
+  "title": "VANTAGE execution manifest entry",
+  "description": "One entry per scenario execution (attack) or benign-generation window. Strict superset of the v1.0 (13-field) manifest: every pre-existing field is retained with unchanged meaning, so existing C2 manifests migrate forward losslessly by adding the new fields. The flow index joins to entries via entry_id; any flow matching no entry is 'unlabeled', never silently benign.",
+  "type": "object",
+  "unevaluatedProperties": false,
+
+  "required": [
+    "manifest_schema_version",
+    "entry_id",
+    "entry_type",
+    "campaign_id",
+    "scenario_id",
+    "round",
+    "start_utc",
+    "end_utc",
+    "victim_ips",
+    "source_ips",
+    "raw_label",
+    "attack_taxonomy",
+    "operator_type",
+    "capture_topology",
+    "source_profile_id",
+    "label_provenance",
+    "provenance"
+  ],
+
+  "properties": {
+    "manifest_schema_version": {
+      "enum": ["1.1.0", "1.2.0"],
+      "description": "Schema version. Bump on any additive change; back-fill migrations set this. v1.2.0 (2026-10-24) adds the 'target_declined' attempt_outcome value and the optional 'spoofed_sources' flag; both are additive, so v1.1.0 entries remain valid."
+    },
+
+    "entry_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+:[A-Za-z0-9._-]+:r[0-9]+:[A-Za-z0-9._-]+:[0-9]{4}$",
+      "description": "Deterministic, reproducible: '{campaign_id}:{scenario_id}:r{round}:{source_tag}:{seq}'. source_tag = last octet of the source IP (or short hash). seq = 4-digit execution ordinal within (scenario,round,source). Reconstructible during C2 back-fill. This is the key the flow index references as manifest_entry_id."
+    },
+
+    "entry_type": {
+      "enum": ["attack", "benign"],
+      "description": "attack = a scenario execution against victim(s). benign = a positively-generated benign window from a dedicated generator on distinct source identities. There is no 'unlabeled' entry_type; unlabeled is the flow-index residual (matches no entry)."
+    },
+
+    "campaign_id": { "type": "string", "description": "Capture campaign. e.g. C1_singlehost_v2, C2_multisource." },
+    "scenario_id": { "type": "string" },
+    "round": { "type": "integer", "minimum": 0 },
+
+    "start_utc": { "type": "string", "format": "date-time", "description": "Genuine UTC window start. Never derived from CICFlowMeter's local-TZ timestamp string." },
+    "end_utc":   { "type": "string", "format": "date-time", "description": "Genuine UTC window end." },
+
+    "victim_ips": {
+      "type": "array",
+      "items": { "type": "string", "format": "ipv4" },
+      "minItems": 1,
+      "description": "Destination IP allow-list for the labeling join."
+    },
+
+    "source_ips": {
+      "type": "array",
+      "items": { "type": "string", "format": "ipv4" },
+      "minItems": 1,
+      "description": "General source allow-list for the labeling join. For attack entries mirrors [attacker_ip]. For benign entries, the benign generator source(s). Must be DISJOINT between attack and benign entries within a campaign (assertion A5)."
+    },
+
+    "attacker_ip": {
+      "type": "string",
+      "format": "ipv4",
+      "description": "RETAINED v1.0 field. Single real attacker source for attack entries. Null/absent for benign entries. source_ips supersedes it as the join field but it is kept for lossless migration and single-source labeling."
+    },
+
+    "tool_name": {
+      "type": "string",
+      "description": "RETAINED v1.0 field. Primary tool (hydra, sqlmap, hping3, metasploit, ...). Kept; tool_config adds structured detail."
+    },
+
+    "raw_label": { "type": "string", "description": "RETAINED. Fine-grained label (e.g. 'dos_hulk', 'bruteforce_ssh_hydra')." },
+
+    "attack_taxonomy": {
+      "type": "string",
+      "enum": ["benign", "dos", "ddos", "exploit", "reconnaissance", "web_attack", "bruteforce", "botnet", "ai_attack"],
+      "description": "RETAINED. Coarse class. Editable per release; enum currently includes all C2 values for migration. 'ai_attack' retained for back-compat even if its entries are dropped from the v1.0 release. Benign entries MUST be 'benign'."
+    },
+
+    "label_confidence": { "type": "number", "minimum": 0, "maximum": 1, "description": "RETAINED. How certain the label is. Orthogonal to attempt_outcome (whether the attack worked)." },
+
+    "exit_code": { "type": "integer", "description": "RETAINED. Orchestrator/tool exit code. Input to attempt_outcome derivation." },
+    "notes": { "type": "string", "description": "RETAINED. Free-text / captured tool result line. Second input to attempt_outcome derivation." },
+
+    "operator_type": {
+      "enum": ["human_script", "agent"],
+      "description": "Who executed the scenario. v1.0 (C1/C2): 'human_script'. C3 (roadmap): 'agent'. Constant axis in v1.0, varying axis in C3."
+    },
+    "operator_id":    { "type": "string", "description": "Instance/run id of the operator (script run id, or agent session id)." },
+    "operator_model": { "type": ["string", "null"], "description": "Model identifier when operator_type='agent' (e.g. 'claude-...'). Null for human_script." },
+
+    "technique_id": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^T\\d{4}(\\.\\d{3})?$" },
+      "description": "MITRE ATT&CK technique id(s), e.g. ['T1190'], ['T1110.001']. Required for attack. Maps human- and agent-chosen techniques onto one label space so C3 is comparable."
+    },
+    "tactic_id": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^TA\\d{4}$" },
+      "description": "Optional ATT&CK tactic id(s)."
+    },
+
+    "tool_config": {
+      "type": "object",
+      "description": "Structured tool configuration, enabling 'same tool, different config'. Varying this across C1 sources gives LOSO something sub-address to find.",
+      "properties": {
+        "version":   { "type": "string" },
+        "args":      { "type": "array", "items": { "type": "string" } },
+        "profile":   { "type": "string", "description": "Named config profile." },
+        "rate":      { "type": ["string", "number"], "description": "Rate/timing setting if applicable." }
+      },
+      "unevaluatedProperties": true
+    },
+
+    "os_profile": {
+      "type": "object",
+      "description": "Source host/container identity. Recorded as separate axes so a surviving fingerprint is attributable to OS vs tool vs config rather than guessed.",
+      "properties": {
+        "base_image": { "type": "string", "description": "Docker base image or VM template." },
+        "os":         { "type": "string" },
+        "os_version": { "type": "string" },
+        "kernel":     { "type": "string" }
+      },
+      "unevaluatedProperties": true
+    },
+
+    "capture_topology": {
+      "enum": ["bare_metal", "container"],
+      "description": "Source topology. C1='bare_metal', C2='container'. Encoding it as a field makes the T2 cross-environment contrast a query, not metadata archaeology."
+    },
+
+    "source_profile_id": {
+      "type": "string",
+      "description": "Stable id for the (capture_topology, os_profile, tool_config-defaults) bundle. LOSO groups by this, NOT by attacker_ip. In C2 the three clones share one source_profile_id and differ only by attacker_ip -> any C2 LOSO gain is pure address memorization (the control cell). In C1 each heterogeneous source has a distinct source_profile_id (the treatment). Diagnostic for 'is LOSO just an IP test?': GROUP BY source_profile_id."
+    },
+
+    "attempt_outcome": {
+      "enum": ["success", "partial", "fail", "target_declined"],
+      "description": "Did the attack achieve its objective. success=objective achieved (creds/shell/injection/enumeration complete); partial=ran to completion, objective not achieved; fail=tool errored/crashed/did not run; target_declined=target refused/rate-limited the attempt (v1.2.0, D2 — a shippable positive, distinct from fail). Derived deterministically (see outcome_derivation). Required for attack. A 'fail' routes its traffic to the unlabeled residual, never to benign; 'target_declined' is retained as honest attack-adjacent traffic."
+    },
+    "spoofed_sources": {
+      "type": "boolean",
+      "description": "v1.2.0. true when the scenario randomizes/spoofs its source address (e.g. hping3 --rand-source), so the labeling join must NOT require src_ip in source_ips for this entry (match on victim + time window only within its dedicated capture session). Optional; defaults to false."
+    },
+    "outcome_derivation": {
+      "type": "object",
+      "description": "Provenance of attempt_outcome, so C2 back-fill is reproducible and re-runnable.",
+      "properties": {
+        "derived_from": { "enum": ["exit_code", "notes", "manual"] },
+        "rule_id":      { "type": "string", "description": "Version/hash of outcome_rules.yaml used." },
+        "derived_utc":  { "type": "string", "format": "date-time" }
+      },
+      "required": ["derived_from", "rule_id"],
+      "unevaluatedProperties": false
+    },
+
+    "label_provenance": {
+      "enum": ["original_manifest", "reconstructed_from_logs", "regenerated"],
+      "description": "Tiered ground-truth provenance. C2 live manifests = 'original_manifest'. C1 re-run = 'regenerated'. Any log-reconstructed entry = 'reconstructed_from_logs' (and release the source logs)."
+    },
+
+    "expected_capture_session": {
+      "type": ["string", "null"],
+      "description": "Optional link to the capture session / rotation group this window's traffic landed in. Aids verification; the flow index remains the authoritative packet->entry map."
+    },
+
+    "provenance": {
+      "type": "object",
+      "description": "Per-entry write-discipline block. See flow-index.spec.md section 5.",
+      "properties": {
+        "written_by_host":   { "type": "string" },
+        "written_utc":       { "type": "string", "format": "date-time" },
+        "entry_sha256":      { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 over the RFC-8785 canonicalized entry with this field blanked." },
+        "offhost_replicated":{ "type": "boolean" },
+        "offhost_uri":       { "type": ["string", "null"] }
+      },
+      "required": ["written_by_host", "written_utc", "entry_sha256", "offhost_replicated"],
+      "unevaluatedProperties": false
+    }
+  },
+
+  "allOf": [
+    {
+      "if":   { "properties": { "entry_type": { "const": "attack" } } },
+      "then": { "required": ["attacker_ip", "tool_name", "technique_id", "attempt_outcome", "outcome_derivation", "exit_code"] }
+    },
+    {
+      "if":   { "properties": { "entry_type": { "const": "benign" } } },
+      "then": { "properties": { "attack_taxonomy": { "const": "benign" } } }
+    },
+    {
+      "if":   { "properties": { "operator_type": { "const": "agent" } } },
+      "then": { "required": ["operator_model"] }
+    }
+  ],
+
+  "$comment": "Migration (v1.0 -> 1.1.0) for existing C2 entries: (1) set manifest_schema_version; (2) synthesize entry_id deterministically; (3) entry_type='attack'; (4) source_ips=[attacker_ip]; (5) capture_topology='container'; (6) source_profile_id = shared id for the three clones (differ only by attacker_ip); (7) technique_id mapped from scenario_id/raw_label; (8) attempt_outcome via outcome_rules over existing exit_code/notes, outcome_derivation.derived_from set accordingly; (9) label_provenance='original_manifest'; (10) provenance block computed now (written_by_host='backfill'). No field dropped or renamed."
+}

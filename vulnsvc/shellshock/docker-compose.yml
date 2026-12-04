@@ -1,0 +1,8 @@
+# Training-target Shellshock CGI (Apache + bash 4.2.37, CVE-2014-6271). CGI at /cgi-bin/vulnerable.
+services:
+  shellshock:
+    image: vulnerables/cve-2014-6271:latest
+    container_name: vulnsvc_shellshock
+    restart: unless-stopped
+    ports:
+      - "8087:80"

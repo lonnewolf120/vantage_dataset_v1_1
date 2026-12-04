@@ -1,0 +1,16 @@
+# Training-target LDAP directory (OpenLDAP) - anonymous read is intentional.
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    container_name: vulnsvc_ldap
+    restart: unless-stopped
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: "MIST Cyber Range"
+      LDAP_DOMAIN: "mist.range"            # base DN dc=mist,dc=range
+      LDAP_ADMIN_PASSWORD: "admin123"      # deliberately weak demo credential (training target)
+      LDAP_TLS: "false"
+    volumes:
+      - ./seed.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-seed.ldif:ro
+    ports:
+      - "8085:389"

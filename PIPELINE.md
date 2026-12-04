@@ -36,3 +36,13 @@ Earlier-pipeline scripts kept for reference, not used for the C1R labels:
   the JSON file named by SCRUB_SECRETS (keys k0 to k11). Use scrub_secrets.example.json as the template.
 - The lab-address mapping (10.72.100.X to 192.0.2.X, 10.72.200.X to 203.0.113.X, other 10.72.A.B to 198.18.A.B)
   is in the code. It is the mapping stated in the article.
+
+## Range setup and services (added)
+
+| Stage | Files | Purpose | Set |
+|---|---|---|---|
+| Setup: sources | setup/attacker-image/Dockerfile, setup/containers.sh, setup/attacker-image/benign_generator_local.py | Build cyberrange-attacker:v4; create the ipvlan network; start attacker-src-68 to -70 and benign-src-90/91 | C1R, S-MS |
+| Setup: vulnerable services | vulnsvc/ (ldap, log4shell, shellshock compose files, LDAP seeds, attacker setup) | Targets started by scripts/vulnsvc_controller.py | C1R |
+| Manifest schema | schema/manifest.schema.json | Schema the manifest builders and the migration validate against | C1R |
+| S-MS extraction | scripts/september/extract_cfm_multisource.sh | CICFlowMeter extraction of the 97 multi-source pcap files | S-MS |
+| S-PH orchestration | scripts/september/run_main_matrices.sh, scripts/september/archive_watcher.sh | Runs the scenario matrices on the primary host and archives the ring-buffer files | S-PH |
